@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>DocuNexus AI</title>
+<style>
+:root{--bg:#0B1220;--panel:#17243A;--ink:#E6EDF7;--mute:#9FB0C8;--teal:#2DD4BF;--bad:#EF4444}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:32px 20px}h1{margin:0;font-size:2rem}p{color:var(--mute)}
+section{margin-top:28px}#stats{display:flex;gap:32px;flex-wrap:wrap}#stats b{display:block;font-size:1.8rem;color:var(--teal)}
+input,button{font:inherit;padding:10px 14px;border-radius:6px;border:1px solid #334766;background:var(--panel);color:var(--ink)}
+button{background:var(--teal);color:#06201d;border:0;cursor:pointer}#q{width:min(560px,100%)}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #243553}
+article{border-left:3px solid var(--teal);background:var(--panel);padding:12px 16px;margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+</style><main>
+<h1>DocuNexus AI</h1><p>From unstructured data to organized intelligence.</p>
+<section id="stats"></section>
+<section><h2>Add PDFs</h2><form id="up"><input type="file" id="files" accept=".pdf" multiple required> <button>Process files</button></form><p id="msg" role="status"></p></section>
+<section><h2>Search</h2><form id="s"><input id="q" placeholder="How does Docling handle tables?" required> <button>Search</button></form><div id="hits"></div></section>
+<section><h2>Documents</h2><div style="overflow-x:auto"><table id="docs"></table></div></section>
+</main><script>
+const $=id=>document.getElementById(id);
+const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
+async function api(url,opt){const r=await fetch(url,opt),j=await r.json();if(!r.ok)throw Error(j.detail||r.statusText);return j}
+async function load(){const d=await api('/api/documents');
+ $('stats').replaceChildren(...[['Documents',d.length],['Indexed chunks',d.reduce((a,x)=>a+x.chunks,0)],['Failed',d.filter(x=>x.status=='failed').length]].map(([l,v])=>{const s=el('div',l);s.prepend(el('b',v));return s}));
+ const row=(cells,tag)=>{const tr=el('tr','');tr.append(...cells.map(c=>el(tag,c)));return tr};
+ $('docs').replaceChildren(row(['Name','Status','Chunks','Added (UTC)'],'th'),...d.map(x=>row([x.name,x.status+(x.error&&x.status=='failed'?': '+x.error:''),x.chunks,x.uploaded],'td')))}
+$('up').onsubmit=async e=>{e.preventDefault();const log=[];
+ for(const f of $('files').files){$('msg').textContent='Processing '+f.name+'…';const body=new FormData();body.append('file',f);
+  try{const r=await api('/api/documents',{method:'POST',body});log.push(f.name+': '+r.chunks+' chunks')}catch(x){log.push(f.name+': '+x.message)}}
+ $('msg').textContent=log.join('. ');load()};
+$('s').onsubmit=async e=>{e.preventDefault();$('hits').textContent='Searching…';
+ try{const h=await api('/api/search?q='+encodeURIComponent($('q').value));
+  $('hits').replaceChildren(...(h.length?h.map(x=>el('article',x.name+', page '+x.pages.join(', ')+' (similarity '+x.score.toFixed(2)+')\n'+x.text)):[el('p','Nothing indexed yet. Add a PDF first.')]))}
+ catch(x){$('hits').textContent=x.message}};
+load();
+</script></html>

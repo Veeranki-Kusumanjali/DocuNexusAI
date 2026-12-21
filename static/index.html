@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DocuNexus AI</title>
+<style>
+:root{--t:#2DD4BF;--v:#818CF8;--ink:#E6EDF7;--m:#9FB0C8}
+body{margin:0;background:#0B1220;color:var(--ink);font:15px/1.6 "Segoe UI",system-ui,sans-serif}
+canvas{position:fixed;inset:0;z-index:-1}main{max-width:1000px;margin:auto;padding:24px 16px 80px}h1{font-size:2.6rem;margin:0}
+nav{position:sticky;top:0;display:flex;gap:6px;flex-wrap:wrap;padding:12px 0;background:#0B1220dd}
+button,input,select,.b{font:inherit;color:var(--ink);background:#17243ae6;border:1px solid #334766;border-radius:8px;padding:9px 14px;cursor:pointer;text-decoration:none}
+button.on,.go{background:var(--t);color:#06201d}.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.grow{flex:1;min-width:220px}
+.card{background:#111c30e6;border:1px solid #253757;border-radius:12px;padding:16px;margin:12px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+#drop{border:2px dashed var(--t);text-align:center;padding:40px}#drop.over{background:#134e4a}
+.stat{display:inline-block;margin-right:36px;color:var(--m)}.stat b{display:block;font-size:2.2rem;color:var(--t)}
+.bar{height:12px;background:linear-gradient(90deg,var(--t),var(--v));border-radius:6px}mark{background:#2dd4bf55;color:inherit}
+section{display:none}section.on{display:block}small{color:var(--m)}
+</style><canvas id="bg"></canvas><main>
+<h1>DocuNexus AI</h1><small>From unstructured data to organized intelligence.</small>
+<nav id="nav"></nav>
+<section id="Dashboard"><div id="stats" class="card"></div><div id="chart" class="card"></div></section>
+<section id="Library"><div id="drop" class="card">Drop PDFs here or <input type="file" id="files" accept=".pdf" multiple></div><div id="msg" role="status"></div>
+<div class="row"><input id="filter" class="grow" placeholder="Filter by name"><a class="b" href="/api/export.csv">Export CSV</a></div><div id="list"></div></section>
+<section id="Ask"><div class="row"><input id="q" class="grow" placeholder="Ask about your documents"><select id="mode"><option>hybrid</option><option>semantic</option><option>keyword</option></select><select id="scope"></select></div>
+<div class="row"><button class="go" id="search">Search</button><button id="ai">Answer with AI</button><button id="sum">Summarize</button><button id="speak">Read aloud</button></div>
+<small>AI buttons send up to 5 passages to Groq. Search stays on your computer.</small><div id="history" class="row"></div><div id="result"></div></section>
+<section id="Insights"><div class="row"><button id="org">Group by topic</button><button id="qual">Quality report</button></div><div id="insight"></div>
+<p><a class="b" href="/studio">Open Studio: evaluation, chunk viewer, manual grouping</a></p></section>
+</main><script>
+const $=id=>document.getElementById(id);let docs=[];
+const el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
+async function api(url,method='GET',body){const o={method};if(body instanceof FormData)o.body=body;else if(body){o.body=JSON.stringify(body);o.headers={'Content-Type':'application/json'}}
+ const r=await fetch(url,o),j=await r.json();if(!r.ok)throw Error(j.detail||r.statusText);return j}
+function tab(n){for(const s of document.querySelectorAll('section'))s.className=s.id==n?'on':'';for(const b of $('nav').children)b.className=b.textContent==n?'on':''}
+for(const n of ['Dashboard','Library','Ask','Insights']){const b=el('button',n);b.onclick=()=>tab(n);$('nav').append(b)}
+async function load(){docs=await api('/api/documents');const sum=k=>docs.reduce((a,d)=>a+d[k],0);
+ $('stats').replaceChildren(...[['Documents',docs.length],['Chunks',sum('chunks')],['Storage MB',(sum('size')/1048576).toFixed(1)],['Failed',docs.filter(d=>d.status=='failed').length]].map(([l,v])=>{const s=el('div',l,'stat');s.prepend(el('b',v));return s}));
+ const max=Math.max(1,...docs.map(d=>d.chunks));$('chart').replaceChildren(el('div',docs.length?'Chunks per document':'No documents yet. Open Library and add a PDF.'),...docs.map(d=>{const w=el('div'),bar=el('div','','bar');bar.style.width=d.chunks/max*100+'%';w.append(el('small',d.name+' ('+d.chunks+')'),bar);return w}));
+ $('scope').replaceChildren(new Option('All documents',''),...docs.map(d=>new Option(d.name,d.id)));list()}
+function list(){$('list').replaceChildren(...docs.filter(d=>d.name.toLowerCase().includes($('filter').value.toLowerCase())).map(d=>{const c=el('div',d.name+'\n'+d.status+', '+d.chunks+' chunks'+(d.status=='failed'?'\n'+d.error:''),'card'),row=el('div','','row'),a=el('a','Open PDF','b'),x=el('button','Delete');a.href='/api/file/'+d.id;a.target='_blank';
+ x.onclick=async()=>{if(!x.dataset.sure){x.dataset.sure=1;x.textContent='Click again to delete';return}await api('/api/documents/'+d.id,'DELETE');load()};row.append(a,x);c.append(row);return c}))}
+$('filter').oninput=list;
+async function add(files){const log=[];for(const f of files){$('msg').textContent='Processing '+f.name+'…';const b=new FormData();b.append('file',f);
+ try{const r=await api('/api/documents','POST',b);log.push(f.name+': '+r.chunks+' chunks')}catch(e){log.push(f.name+': '+e.message)}}$('msg').textContent=log.join('. ');$('files').value='';load()}
+$('files').onchange=e=>add([...e.target.files]);
+const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');add([...e.dataTransfer.files])};
+function passage(c,i,q){const d=el('div','','card'),a=el('a',c.name+', page '+c.pages.join(', '),'b');a.href='/api/file/'+c.doc_id+'#page='+(c.pages[0]||1);a.target='_blank';d.append(el('b','['+(i+1)+'] '),a,el('br'));
+ const words=q.toLowerCase().split(/\W+/).filter(w=>w.length>3);for(const part of c.text.split(/(\w+)/))d.append(words.includes(part.toLowerCase())?el('mark',part):part);return d}
+let spoken='';
+async function ask(ai,question){const q=question||$('q').value.trim();if(!q)return;$('result').textContent='Working…';
+ try{if(ai){const r=await api('/api/ask','POST',{question:q,doc_id:$('scope').value||null});spoken=r.answer;$('result').replaceChildren(el('div',r.answer,'card'),...r.sources.map((c,i)=>passage(c,i,q)))}
+ else{let h=await api('/api/find?mode='+$('mode').value+'&q='+encodeURIComponent(q));if($('scope').value)h=h.filter(c=>c.doc_id==$('scope').value);spoken=h[0]?.text||'';$('result').replaceChildren(...(h.length?h.map((c,i)=>passage(c,i,q)):[el('div','No matching passage','card')]))}
+ const b=el('button',q);b.onclick=()=>{$('q').value=q;ask(false)};if($('history').children.length<6&&![...$('history').children].some(x=>x.textContent==q))$('history').append(b)}catch(e){$('result').textContent=e.message}}
+$('search').onclick=()=>ask(false);$('ai').onclick=()=>ask(true);$('sum').onclick=()=>ask(true,'Summarize the main purpose, methods and results');
+$('q').onkeydown=e=>{if(e.key=='Enter')ask(false)};$('speak').onclick=()=>{speechSynthesis.cancel();if(spoken)speechSynthesis.speak(new SpeechSynthesisUtterance(spoken))};
+$('org').onclick=async()=>{const g=await api('/api/organize');$('insight').replaceChildren(...Object.entries(g).map(([k,v])=>el('div',k+'\n'+v.map(d=>'  • '+d.name).join('\n'),'card')))};
+$('qual').onclick=async()=>{const r=await api('/api/quality');$('insight').replaceChildren(el('div',`Chunks: ${r.total_chunks}\nShort chunks: ${r.short_chunks}\nDuplicate chunks: ${r.duplicate_chunks}\nFailed documents: ${r.failed_documents.length}\nPossible near-duplicates: ${r.possible_near_duplicates.map(x=>x[0]+' and '+x[1]).join('; ')||'none'}`,'card'))};
+// moving network of document nodes
+const cv=$('bg'),g=cv.getContext('2d');let pts=[];
+function size(){cv.width=innerWidth;cv.height=innerHeight;pts=Array.from({length:Math.min(90,innerWidth/16|0)},()=>({x:Math.random()*cv.width,y:Math.random()*cv.height,a:Math.random()-.5,b:Math.random()-.5}))}
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function draw(){g.clearRect(0,0,cv.width,cv.height);for(const p of pts){p.x=(p.x+p.a*.6+cv.width)%cv.width;p.y=(p.y+p.b*.6+cv.height)%cv.height;g.fillStyle='#2DD4BF99';g.fillRect(p.x,p.y,4,5);
+ for(const o of pts){const d=Math.hypot(p.x-o.x,p.y-o.y);if(d<130){g.strokeStyle=`rgba(129,140,248,${(1-d/130)*.25})`;g.beginPath();g.moveTo(p.x,p.y);g.lineTo(o.x,o.y);g.stroke()}}}if(!still)requestAnimationFrame(draw)}
+onresize=()=>{size();if(still)draw()};size();draw();tab('Library');load();
+</script></html>

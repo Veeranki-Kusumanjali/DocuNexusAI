@@ -1,3 +1,7 @@
 .venv/
 data/
 qdrant_data/
+platform_data/
+__pycache__/
+.pytest_cache/
+.env
